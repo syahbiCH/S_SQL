@@ -909,6 +909,9 @@ stock bool:S_SQL_FormatQueryTo(dest[], size, const format[])
         printf("[S_SQL_FormatQuery] Format tidak valid / data terlalu panjang, query dibatalkan: %s", format);
         dest[0] = '\0';
     }
+    #if defined S_SQL_LOG_ACTIVE
+        print(dest);
+    #endif
     S_SQL_ClearRegisteredFormats();
     return ok;
 }
@@ -974,7 +977,6 @@ stock bool:SQL_Update(const table[], const data_update[], const data_values[], c
     S_SQL_RegisterFormatString(condition_operator, "condition_operator");
     new query[SQL_QUERY_SIZE];
     if(!S_SQL_FormatQueryTo(query, sizeof query, "UPDATE [Table:<table>] SET [DataUpdateFormat:<data_update,data_values>] [IfStringHasValue:<condition,condition_value>]{WHERE [ConditionFormat:<condition,condition_value,condition_type,condition_operator>]} [IfIntHasValue:<limit>]{LIMIT [EnterInt:<limit>]}")) return false;
-    print(query);
     return S_SQL_Run(query);
 }
 
@@ -995,7 +997,6 @@ stock bool:SQL_Insert(const table[], const datas[], const values[])
     S_SQL_RegisterFormatString(values, "values");
     new query[SQL_QUERY_SIZE];
     if(!S_SQL_FormatQueryTo(query, sizeof query, "INSERT INTO [Table:<table>] [InsertFormat:<datas,values>]")) return false;
-    print(query);
     return S_SQL_Run(query);
 }
 
@@ -1044,7 +1045,39 @@ stock bool:SQL_Select(const table[], const data[], const condition[] = "", const
     S_SQL_RegisterFormatString(offsetLimit, "offset_limit");
     new query[SQL_QUERY_SIZE];
     if(!S_SQL_FormatQueryTo(query, sizeof query, "SELECT [ColumnListFormat:<data>] FROM [Table:<table>] [IfStringHasValue:<condition,condition_value>]{WHERE [ConditionFormat:<condition,condition_value,condition_type,condition_operator>]} [IfIntHasValue:<limit>]{LIMIT [EnterInt:<limit>]}[IfStringHasValue:<offset_limit>]{ LIMIT [EnterUnsigned:<offset_limit>]} [IfIntHasValue:<offset>]{OFFSET [EnterInt:<offset>]}")) return false;
-    print(query);
+    return S_SQL_Run(query);
+}
+
+stock SQL_Delete(const table[],const condition[]="",const condition_value[]="",E_SQL_CONDITION:codition_type=S_SQL_CONDITION_AND,const condition_operator[]="=",limit=S_SQL_UNDEFINED_INT)
+{
+    if(!SQL_IsValidQualified(table))
+    {
+        printf("[SQL_Delete] Nama tabel tidak valid: %s", table);
+        return false;
+    }
+    if((condition[0] && !condition_value[0]) || (!condition[0] && condition_value[0]))
+    {
+        printf("[SQL_Delete] condition dan condition_value harus diisi berpasangan.");
+        return false;
+    }
+    if(condition_type != S_SQL_CONDITION_AND && condition_type != S_SQL_CONDITION_OR)
+    {
+        printf("[SQL_Delete] Tipe kondisi tidak valid.");
+        return false;
+    }
+    if(limit != S_SQL_UNDEFINED_INT && limit < 0)
+    {
+        printf("[SQL_Delete] LIMIT negatif tidak valid.");
+        return false;
+    }
+    S_SQL_RegisterFormatString(table,"table");
+    S_SQL_RegisterFormatString(condition,"condition");
+    S_SQL_RegisterFormatString(condition_value,"condition_value");
+    S_SQL_RegisterFormatInt(codition_type,"codition_type");
+    S_SQL_RegisterFormatString(condition_operator,"condition_operator");
+    S_SQL_RegisterFormatInt(limit,"limit");
+    new query[SQL_QUERY_SIZE];
+    if(!S_SQL_FormatQueryTo(query,sizeof query,"DELETE FROM [Table:<table>] [IfStringHasValue:<condition,condition_value,condition_operator>]{[IfIntHasValue:<condition_type>]{WHERE [ConditionFormat:<condition,condition_value,condition_type,condition_operator]}} [IfIntHasValue:<limit>]{LIMIT [EnterInt:<limit>]}")) return false;
     return S_SQL_Run(query);
 }
 #endif
