@@ -513,9 +513,9 @@ See [LICENSE](LICENSE) for more information.
 
 ## 🤝 Contributing
 
-Contributions, bug reports, and suggestions are welcome!
+Laporan bug, dan saran sangat diterima!
 
-If you find an issue or have an idea to improve S_SQL, feel free to open an issue or submit a pull request.
+Jika Anda menemukan masalah atau memiliki gagasan untuk menyempurnakan `S_SQL`, silakan buka **issue** atau kirimkan **pull request**.
 
 ## 👨‍💻 Author
 
@@ -1040,9 +1040,9 @@ See [LICENSE](LICENSE) for more information.
 
 ## 🤝 Contributing
 
-Contributions, bug reports, and suggestions are welcome!
+Bug reports, and suggestions are welcome!
 
-If you find an issue or have an idea to improve S_SQL, feel free to open an issue or submit a pull request.
+If you find an issue or have an idea to improve `S_SQL`, feel free to open an **issue** or submit a **pull request**.
 
 ## 👨‍💻 Author
 
