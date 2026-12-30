@@ -1,0 +1,16 @@
+{
+  "user": "syahbiCH",
+  "repo": "S_SQL",
+  "include_path": "",
+  "dependencies": [
+    "pawn-lang/samp-stdlib",
+    "pawn-lang/pawn-stdlib",
+    "pBlueG/SA-MP-MySQL",
+    "IllidanS4/PawnPlus",
+    "pawn-lang/YSI-Includes"
+  ],
+  "runtime": {
+    "version": "0.3.7",
+    "mode": "main"
+  }
+}
