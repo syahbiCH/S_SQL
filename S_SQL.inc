@@ -1,3 +1,65 @@
+/*
+S_SQL is a Pawn-based library designed to help SA:MP developers build and execute SQL queries more easily, in a more structured way, and more efficiently.
+
+Version             : 0.0.3
+Github Repository   : https://github.com/syahbiCH/S_SQL
+
+S_SQL
+- Query Formatting System
+  - Built-In Function
+    - SQL_Insert
+    - SQL_Select
+    - SQL_Update
+    - SQL_Delete
+  - Useful function to make your own Query Format
+    - S_SQL_FormatQueryTo
+    - S_SQL_FormatQuery
+    - S_SQL_Run
+    - S_SQL_RegisterFormatString
+    - S_SQL_RegisterFormatInt
+  - Directive Format
+    - IfStringHasValue
+    - Table
+    - EnterInt
+    - EnterString
+    - EnterUnsigned
+    - DataUpdateFormat
+    - ConditionFormat
+    - ColumnListFormat
+    - InsertFormat
+  - Conditional Logic
+    - S_SQL_CONDITION_AND
+    - S_SQL_CONDITION_OR
+- Query Chain Format
+  - Prefix
+    - S_SQL
+  - Function
+    - Table
+    - Select
+    - Update
+    - Insert
+    - Delete
+    - Where
+    - AndWhere
+    - OrWhere
+    - OrderBy
+    - Limit
+    - Offset
+  - Conditional Logic Symbol
+    - SQL_EQUAL         = "="
+    - SQL_NOT_EQUAL     = "!="
+    - SQL_GREATER       = ">"
+    - SQL_GREATER_EQUAL = ">="
+    - SQL_LESS          = "<"
+    - SQL_LESS_EQUAL    = "<="
+    - SQL_LIKE          = "LIKE"
+  - Usage Examples
+    - S_SQL.Table("account").Select("*").Where("id",SQL_EQUAL,"1").Limit(5); = SELECT * FROM `account` WHERE `account`.`id`='1' LIMIT 5
+    - S_SQL.Table("account").Update("name","David").Update("level","1").Where("id",SQL_EQUAL,"1").OrWhere("staff",SQL_EQUAL,"1").Limit(1); = UPDATE `account` SET `account`.`name`='David',`account`.`level`='1' WHERE `account`.`id`='1' OR `account`.`staff`='1' LIMIT 1
+      Note: You can use it without any sequential order, example: 
+      S_SQL.Limit(5).Where("id",SQL_EQUAL,"1").Select("*").Table("account"); = SELECT * FROM `account` WHERE `account`.`id`='1' LIMIT 5
+*/
+
 #if !defined _PawnPlus_included
     #error "[S_SQL] Need PawnPlus included before including S_SQL's library."
 #endif
@@ -936,9 +998,12 @@ stock bool:S_SQL_Run(const query[])
         printf("[S_SQL_Run] Handle koneksi belum terhubung (dipanggil sebelum mysql_connect?). Query tidak dijalankan: %s", query);
         return false;
     }
+    if(!task_get_yielded()) task_set_yielded(1);
     new ok = task_await(S_SQL_Query(SQL_CONNECTION, query));
     return ok != 0;
 }
+
+// ======================== [ Query Formatting System - Built-In Function ] ========================
 
 stock bool:SQL_Update(const table[], const data_update[], const data_values[], const condition[] = "", const condition_value[] = "", E_SQL_CONDITION:condition_type = S_SQL_CONDITION_AND, limit = S_SQL_UNDEFINED_INT, const condition_operator[] = "=")
 {
@@ -1073,11 +1138,288 @@ stock SQL_Delete(const table[],const condition[]="",const condition_value[]="",E
     S_SQL_RegisterFormatString(table,"table");
     S_SQL_RegisterFormatString(condition,"condition");
     S_SQL_RegisterFormatString(condition_value,"condition_value");
-    S_SQL_RegisterFormatInt(condition_type,"condition_type");
+    S_SQL_RegisterFormatInt(_:condition_type,"condition_type");
     S_SQL_RegisterFormatString(condition_operator,"condition_operator");
     S_SQL_RegisterFormatInt(limit,"limit");
     new query[SQL_QUERY_SIZE];
-    if(!S_SQL_FormatQueryTo(query,sizeof query,"DELETE FROM [Table:<table>] [IfStringHasValue:<condition,condition_value,condition_operator>]{[IfIntHasValue:<condition_type>]{WHERE [ConditionFormat:<condition,condition_value,condition_type,condition_operator]}} [IfIntHasValue:<limit>]{LIMIT [EnterInt:<limit>]}")) return false;
+    if(!S_SQL_FormatQueryTo(query,sizeof query,"DELETE FROM [Table:<table>] [IfStringHasValue:<condition,condition_value,condition_operator>]{[IfIntHasValue:<condition_type>]{WHERE [ConditionFormat:<condition,condition_value,condition_type,condition_operator>]}} [IfIntHasValue:<limit>]{LIMIT [EnterInt:<limit>]}")) return false;
+    return S_SQL_Run(query);
+}
+
+// ======================== [ Query Chain Format ] ========================
+
+enum E_SQL_OPERATOR {
+    SQL_EQUAL,
+    SQL_NOT_EQUAL,
+    SQL_GREATER,
+    SQL_GREATER_EQUAL,
+    SQL_LESS,
+    SQL_LESS_EQUAL,
+    SQL_LIKE
+}
+
+enum E_SQL_ORDER {
+    SQL_ASC,
+    SQL_DESC
+}
+
+enum E_SQLB_MODE {
+    SQLB_MODE_NONE,
+    SQLB_MODE_SELECT,
+    SQLB_MODE_UPDATE,
+    SQLB_MODE_INSERT,
+    SQLB_MODE_DELETE
+}
+
+#define S_SQL.%0; S_SQL_Exec((S_SQLInt_Begin(),_SQLC:%0.SQLZ@));
+#define _SQLC:%0(%1).%2@ SQLB_%0(%1),_SQLC:%2@
+#define SQLZ@ S_SQLInt_End()
+
+new E_SQLB_MODE:g_SQLB_Mode;
+new g_SQLB_Table[SQL_TOKEN_SIZE];
+new g_SQLB_Columns[SQL_LIST_SIZE];
+new g_SQLB_Values[SQL_LIST_SIZE];
+new g_SQLB_Where[SQL_LIST_SIZE];
+new g_SQLB_Order[SQL_TOKEN_SIZE * 2];
+new g_SQLB_Limit;
+new g_SQLB_Offset;
+
+static stock S_SQLInt_Fail(const reason[], const detail[] = "")
+{
+    g_S_SQL_TplError = true;
+    printf("[S_SQL] %s %s", reason, detail);
+}
+
+static stock bool:S_SQLInt_SetMode(E_SQLB_MODE:mode)
+{
+    if(g_SQLB_Mode != SQLB_MODE_NONE && g_SQLB_Mode != mode)
+    {
+        S_SQLInt_Fail("Select/Update/Insert/Delete tidak boleh dicampur dalam satu rantai.");
+        return false;
+    }
+    g_SQLB_Mode = mode;
+    return true;
+}
+
+static stock bool:S_SQLInt_Column(dest[], size, const column[])
+{
+    if(!SQL_IsValidQualified(column))
+    {
+        S_SQLInt_Fail("Nama kolom tidak valid:", column);
+        return false;
+    }
+    SQL_AppendQualified(dest, size, column);
+    return !g_S_SQL_TplError;
+}
+
+static stock S_SQLInt_AppendString(dest[], size, const value[])
+{
+    if(!SQL_AppendValue(dest, size, value, 1)) S_SQLInt_Fail("Value string gagal di-escape / terlalu panjang.");
+}
+
+stock S_SQLInt_Begin()
+{
+    g_S_SQL_TplError = false;
+    g_SQLB_Mode = SQLB_MODE_NONE;
+    g_SQLB_Table[0] = '\0';
+    g_SQLB_Columns[0] = '\0';
+    g_SQLB_Values[0] = '\0';
+    g_SQLB_Where[0] = '\0';
+    g_SQLB_Order[0] = '\0';
+    g_SQLB_Limit = S_SQL_UNDEFINED_INT;
+    g_SQLB_Offset = S_SQL_UNDEFINED_INT;
+    return 1;
+}
+
+stock SQLB_Table(const table[])
+{
+    if(g_SQLB_Table[0]) S_SQLInt_Fail("Table ditulis dua kali:", table);
+    else if(!SQL_IsValidQualified(table) || strlen(table) >= sizeof g_SQLB_Table) S_SQLInt_Fail("Nama tabel tidak valid:", table);
+    else S_SQL_CopyText(g_SQLB_Table, sizeof g_SQLB_Table, table);
+    return 1;
+}
+
+stock SQLB_Select(const columns[])
+{
+    if(!S_SQLInt_SetMode(SQLB_MODE_SELECT)) return 0;
+    new pos = 0, column[SQL_TOKEN_SIZE];
+    while(columns[pos] != '\0')
+    {
+        SQL_NextSimpleField(columns, pos, column, sizeof column);
+        if(g_SQLB_Columns[0]) S_SQL_Cat(g_SQLB_Columns, sizeof g_SQLB_Columns, ",");
+        if(!strcmp(column, "*") && column[0]) S_SQL_Cat(g_SQLB_Columns, sizeof g_SQLB_Columns, "*");
+        else if(!S_SQLInt_Column(g_SQLB_Columns, sizeof g_SQLB_Columns, column)) return 0;
+    }
+    return 1;
+}
+
+static stock bool:S_SQLInt_BeginSet(const column[])
+{
+    if(!S_SQLInt_SetMode(SQLB_MODE_UPDATE)) return false;
+    if(g_SQLB_Columns[0]) S_SQL_Cat(g_SQLB_Columns, sizeof g_SQLB_Columns, ",");
+    if(!S_SQLInt_Column(g_SQLB_Columns, sizeof g_SQLB_Columns, column)) return false;
+    return S_SQL_Cat(g_SQLB_Columns, sizeof g_SQLB_Columns, "=");
+}
+
+stock SQLB_Update(const column[], const value[])
+{
+    if(S_SQLInt_BeginSet(column)) S_SQLInt_AppendString(g_SQLB_Columns, sizeof g_SQLB_Columns, value);
+    return 1;
+}
+
+static stock bool:S_SQLInt_BeginInsert(const column[])
+{
+    if(!S_SQLInt_SetMode(SQLB_MODE_INSERT)) return false;
+    if(g_SQLB_Columns[0])
+    {
+        S_SQL_Cat(g_SQLB_Columns, sizeof g_SQLB_Columns, ",");
+        S_SQL_Cat(g_SQLB_Values, sizeof g_SQLB_Values, ",");
+    }
+    return S_SQLInt_Column(g_SQLB_Columns, sizeof g_SQLB_Columns, column);
+}
+
+stock SQLB_Insert(const column[], const value[])
+{
+    if(S_SQLInt_BeginInsert(column)) S_SQLInt_AppendString(g_SQLB_Values, sizeof g_SQLB_Values, value);
+    return 1;
+}
+
+stock SQLB_Delete()
+{
+    S_SQLInt_SetMode(SQLB_MODE_DELETE);
+    return 1;
+}
+
+static stock bool:S_SQLInt_BeginWhere(const column[], E_SQL_OPERATOR:op, const glue[])
+{
+    static const operators[E_SQL_OPERATOR][] = {"=", "!=", ">", ">=", "<", "<=", " LIKE "};
+    if(_:op < 0 || _:op >= sizeof operators)
+    {
+        S_SQLInt_Fail("Operator kondisi tidak valid.");
+        return false;
+    }
+    if(g_SQLB_Where[0]) S_SQL_Cat(g_SQLB_Where, sizeof g_SQLB_Where, glue);
+    if(!S_SQLInt_Column(g_SQLB_Where, sizeof g_SQLB_Where, column)) return false;
+    return S_SQL_Cat(g_SQLB_Where, sizeof g_SQLB_Where, operators[op]);
+}
+
+stock SQLB_AndWhere(const column[], E_SQL_OPERATOR:op, const value[])
+{
+    if(S_SQLInt_BeginWhere(column, op, " AND ")) S_SQLInt_AppendString(g_SQLB_Where, sizeof g_SQLB_Where, value);
+    return 1;
+}
+
+stock SQLB_OrWhere(const column[], E_SQL_OPERATOR:op, const value[])
+{
+    if(S_SQLInt_BeginWhere(column, op, " OR ")) S_SQLInt_AppendString(g_SQLB_Where, sizeof g_SQLB_Where, value);
+    return 1;
+}
+
+stock SQLB_Where(const column[], E_SQL_OPERATOR:op, const value[])
+{
+    if(S_SQLInt_BeginWhere(column, op, " AND ")) S_SQLInt_AppendString(g_SQLB_Where, sizeof g_SQLB_Where, value);
+    return 1;
+}
+
+stock SQLB_OrderBy(const column[], E_SQL_ORDER:direction = SQL_ASC)
+{
+    if(g_SQLB_Order[0]) S_SQL_Cat(g_SQLB_Order, sizeof g_SQLB_Order, ",");
+    if(S_SQLInt_Column(g_SQLB_Order, sizeof g_SQLB_Order, column)) S_SQL_Cat(g_SQLB_Order, sizeof g_SQLB_Order, direction == SQL_DESC ? (" DESC") : (" ASC"));
+    return 1;
+}
+
+stock SQLB_Limit(limit)
+{
+    if(limit < 0) S_SQLInt_Fail("LIMIT negatif tidak valid.");
+    else g_SQLB_Limit = limit;
+    return 1;
+}
+
+stock SQLB_Offset(offset)
+{
+    if(offset < 0) S_SQLInt_Fail("OFFSET negatif tidak valid.");
+    else g_SQLB_Offset = offset;
+    return 1;
+}
+
+static stock S_SQLInt_AppendTail(query[], size, const keyword[], const text[])
+{
+    if(!text[0]) return;
+    S_SQL_Cat(query, size, keyword);
+    S_SQL_Cat(query, size, text);
+}
+
+static stock bool:S_SQLInt_Build(query[], size)
+{
+    query[0] = '\0';
+    if(g_S_SQL_TplError) return false;
+    if(!g_SQLB_Table[0])
+    {
+        S_SQLInt_Fail("Rantai belum punya .Table().");
+        return false;
+    }
+    new table[SQL_TOKEN_SIZE + 8];
+    SQL_AppendQualified(table, sizeof table, g_SQLB_Table);
+    switch(g_SQLB_Mode)
+    {
+        case SQLB_MODE_SELECT:
+        {
+            S_SQLInt_AppendTail(query, size, "SELECT ", g_SQLB_Columns);
+            S_SQLInt_AppendTail(query, size, " FROM ", table);
+        }
+        case SQLB_MODE_UPDATE:
+        {
+            S_SQLInt_AppendTail(query, size, "UPDATE ", table);
+            S_SQLInt_AppendTail(query, size, " SET ", g_SQLB_Columns);
+        }
+        case SQLB_MODE_INSERT:
+        {
+            if(g_SQLB_Where[0] || g_SQLB_Order[0] || g_SQLB_Limit != S_SQL_UNDEFINED_INT)
+                S_SQLInt_Fail("Insert tidak bisa memakai Where/OrderBy/Limit.");
+            S_SQLInt_AppendTail(query, size, "INSERT INTO ", table);
+            S_SQLInt_AppendTail(query, size, " (", g_SQLB_Columns);
+            S_SQLInt_AppendTail(query, size, ") VALUES (", g_SQLB_Values);
+            S_SQL_Cat(query, size, ")");
+        }
+        case SQLB_MODE_DELETE:
+        {
+            S_SQLInt_AppendTail(query, size, "DELETE FROM ", table);
+        }
+        default: S_SQLInt_Fail("Rantai belum punya Select/Update/Insert/Delete.");
+    }
+    S_SQLInt_AppendTail(query, size, " WHERE ", g_SQLB_Where);
+    S_SQLInt_AppendTail(query, size, " ORDER BY ", g_SQLB_Order);
+    new number[48];
+    if(g_SQLB_Offset != S_SQL_UNDEFINED_INT && g_SQLB_Mode != SQLB_MODE_SELECT) S_SQLInt_Fail("Offset hanya untuk Select.");
+    if(g_SQLB_Limit != S_SQL_UNDEFINED_INT)
+    {
+        format(number, sizeof number, " LIMIT %d", g_SQLB_Limit);
+        S_SQL_Cat(query, size, number);
+    }
+    else if(g_SQLB_Offset != S_SQL_UNDEFINED_INT) S_SQL_Cat(query, size, " LIMIT 18446744073709551615");
+    if(g_SQLB_Offset != S_SQL_UNDEFINED_INT)
+    {
+        format(number, sizeof number, " OFFSET %d", g_SQLB_Offset);
+        S_SQL_Cat(query, size, number);
+    }
+    if(g_S_SQL_TplError) query[0] = '\0';
+    return !g_S_SQL_TplError;
+}
+
+stock S_SQLInt_End() return 0;
+
+stock bool:S_SQL_Exec(unused)
+{
+    #pragma unused unused
+    new query[SQL_QUERY_SIZE];
+    if(!S_SQLInt_Build(query, sizeof query))
+    {
+        printf("[S_SQL] Query builder dibatalkan.");
+        return false;
+    }
+    #if defined S_SQL_LOG_ACTIVE
+        print(query);
+    #endif
     return S_SQL_Run(query);
 }
 #endif
