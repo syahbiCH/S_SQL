@@ -1048,7 +1048,7 @@ stock bool:SQL_Select(const table[], const data[], const condition[] = "", const
     return S_SQL_Run(query);
 }
 
-stock SQL_Delete(const table[],const condition[]="",const condition_value[]="",E_SQL_CONDITION:codition_type=S_SQL_CONDITION_AND,const condition_operator[]="=",limit=S_SQL_UNDEFINED_INT)
+stock SQL_Delete(const table[],const condition[]="",const condition_value[]="",E_SQL_CONDITION:condition_type=S_SQL_CONDITION_AND,const condition_operator[]="=",limit=S_SQL_UNDEFINED_INT)
 {
     if(!SQL_IsValidQualified(table))
     {
@@ -1073,7 +1073,7 @@ stock SQL_Delete(const table[],const condition[]="",const condition_value[]="",E
     S_SQL_RegisterFormatString(table,"table");
     S_SQL_RegisterFormatString(condition,"condition");
     S_SQL_RegisterFormatString(condition_value,"condition_value");
-    S_SQL_RegisterFormatInt(codition_type,"codition_type");
+    S_SQL_RegisterFormatInt(condition_type,"condition_type");
     S_SQL_RegisterFormatString(condition_operator,"condition_operator");
     S_SQL_RegisterFormatInt(limit,"limit");
     new query[SQL_QUERY_SIZE];
