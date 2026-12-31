@@ -186,7 +186,7 @@ Pastikan koneksi database berhasil sebelum menjalankan fungsi `S_SQL`.
 
 ---
 
-## 🚀 Fungsi bawaan
+## 🚀 Fungsi bawaan pada Query Formatting System
 
 `S_SQL` menyediakan beberapa bawaan utama untuk menjalankan query database, yaitu: 
 |No|Function|
@@ -194,6 +194,7 @@ Pastikan koneksi database berhasil sebelum menjalankan fungsi `S_SQL`.
 |1|SQL_Insert|
 |2|SQL_Update|
 |3|SQL_Select|
+|4|SQL_Delete|
 
 ### 1. SQL_Insert
 
@@ -491,6 +492,40 @@ Hasil:
 SELECT * FROM `players` WHERE `players`.`id`='1'
 ```
 
+## 🧩 Query Chain Format
+
+### Cara penggunaan
+Prefix: `S_SQL`
+
+Contoh 1:
+```c
+S_SQL.Table("account").Select("*").Where("id",SQL_EQUAL,"1").Limit(5);
+```
+Hasil: 
+```sql
+SELECT * FROM `account` WHERE `account`.`id`='1' LIMIT 5
+```
+
+Contoh 2:
+```c
+S_SQL.Table("account").Update("name","David").Update("level","1").Where("id",SQL_EQUAL,"1").OrWhere("staff",SQL_EQUAL,"1").Limit(1);
+```
+Hasil: 
+```sql
+UPDATE `account` SET `account`.`name`='David',`account`.`level`='1' WHERE `account`.`id`='1' OR `account`.`staff`='1' LIMIT 1
+```
+
+Anda bisa menggunakannya tanpa susunan yang berurutan
+
+Contoh:
+```c
+S_SQL.Limit(5).Where("id",SQL_EQUAL,"1").Select("*").Table("account");
+```
+Hasil: 
+```sql
+SELECT * FROM `account` WHERE `account`.`id`='1' LIMIT 5
+```
+
 ---
 
 ## ⚠️ Important Notes
@@ -713,7 +748,7 @@ Make sure the database connection succeeds before running `S_SQL` functions.
 
 ---
 
-## 🚀 Built-in functions
+## 🚀 Built-in functions on Query Formatting System
 
 `S_SQL` provides several main built-in functions to run database queries, namely:
 |No|Function|
@@ -1016,6 +1051,40 @@ S_SQL_FormatQueryTo(query,sizeof query,"SELECT * FROM [Table:<table>] [IfStringH
 Result:
 ```sql
 SELECT * FROM `players` WHERE `players`.`id`='1'
+```
+
+## 🧩 Query Chain Format
+
+### How to use
+Prefix: `S_SQL`
+
+Example 1:
+```pawn
+S_SQL.Table("account").Select("*").Where("id",SQL_EQUAL,"1").Limit(5);
+```
+Hasil: 
+```sql
+SELECT * FROM `account` WHERE `account`.`id`='1' LIMIT 5
+```
+
+Example 2:
+```pawn
+S_SQL.Table("account").Update("name","David").Update("level","1").Where("id",SQL_EQUAL,"1").OrWhere("staff",SQL_EQUAL,"1").Limit(1);
+```
+Hasil: 
+```sql
+UPDATE `account` SET `account`.`name`='David',`account`.`level`='1' WHERE `account`.`id`='1' OR `account`.`staff`='1' LIMIT 1
+```
+
+You can use it without any sequential order
+
+Example:
+```pawn
+S_SQL.Limit(5).Where("id",SQL_EQUAL,"1").Select("*").Table("account");
+```
+Hasil: 
+```sql
+SELECT * FROM `account` WHERE `account`.`id`='1' LIMIT 5
 ```
 
 ---
