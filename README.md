@@ -115,7 +115,7 @@ pawno/
 Jalankan command di bawah ini untuk memasang library dengan **sampctl**.
 
 ```bash
-sampctl package ensure
+sampctl package install syahbiCH/S_SQL
 ```
 
 ## 🔧 Konfigurasi
@@ -642,7 +642,7 @@ pawno/
 Run the command below to install the library with **sampctl**.
 
 ```bash
-sampctl package ensure
+sampctl package install syahbiCH/S_SQL
 ```
 
 ## 🔧 Configuration
